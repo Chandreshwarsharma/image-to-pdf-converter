@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image to PDF Converter</title>
+<meta name="description" content="Convert images to a PDF in your browser. No uploads - your images never leave your device.">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0f1115;color:#eef1f6}
+header{padding:28px 20px 8px;text-align:center}h1{margin:0;font-size:30px}p.sub{color:#9aa4b2;margin:8px 0 0}
+main{max-width:980px;margin:0 auto;padding:20px}
+#drop{border:2px dashed #3a4356;border-radius:16px;padding:42px 20px;text-align:center;background:#161a22;cursor:pointer}
+#drop.over{border-color:#6ea8fe;background:#1a2130}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin:18px 0}
+.card{background:#161a22;border:1px solid #262d3d;border-radius:12px;padding:10px;text-align:center}
+.card img{width:100%;height:130px;object-fit:contain;background:#fff;border-radius:8px}
+.card .name{font-size:12px;color:#9aa4b2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:8px 0}
+button{background:#232b3b;color:#eef1f6;border:1px solid #34405a;border-radius:8px;padding:7px 10px;cursor:pointer;margin:2px}
+.panel{background:#161a22;border:1px solid #262d3d;border-radius:14px;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
+label{font-size:13px;color:#9aa4b2;display:block}select,input{width:100%;margin-top:6px;padding:10px;border-radius:8px;border:1px solid #34405a;background:#0f1115;color:#eef1f6}
+#go{width:100%;margin-top:18px;padding:16px;font-size:17px;font-weight:700;background:#2f6fed;border:none;border-radius:12px;color:#fff}
+#go:disabled{opacity:.45}footer{text-align:center;color:#6b7484;padding:24px;font-size:13px}
+</style>
+</head>
+<body>
+<header><h1>Image to PDF Converter</h1><p class="sub">Free, private, in your browser - images are never uploaded.</p></header>
+<main>
+<div id="drop"><b>Drop images here</b><br><span style="color:#9aa4b2">or click to browse - JPG, PNG, WEBP, GIF, BMP</span>
+<input id="file" type="file" accept="image/*" multiple hidden></div>
+<div class="grid" id="grid"></div>
+<section class="panel">
+<label>File name<input id="fname" value="images"></label>
+<label>Page size<select id="size"><option value="a4">A4</option><option value="letter">Letter</option><option value="a5">A5</option><option value="original">Original image size</option></select></label>
+<label>Orientation<select id="orient"><option value="auto">Auto</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
+<label>Margin (mm)<select id="margin"><option>0</option><option selected>10</option><option>20</option></select></label>
+<label>Fit<select id="fit"><option value="fit">Fit whole image</option><option value="fill">Fill page (crop)</option></select></label>
+<label>Quality<select id="quality"><option value="0.92">High</option><option value="0.75" selected>Medium</option><option value="0.55">Small file</option></select></label>
+</section>
+<button id="go" disabled>Download PDF</button>
+</main>
+<footer>Works offline after loading - made by Chandreshwar Sharma</footer>
+<script>
+const items=[],grid=document.getElementById('grid'),go=document.getElementById('go'),drop=document.getElementById('drop'),file=document.getElementById('file');
+drop.onclick=()=>file.click();
+['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',ev=>add(ev.dataTransfer.files));
+file.onchange=()=>{add(file.files);file.value=''};
+document.addEventListener('paste',ev=>add(ev.clipboardData.files));
+function add(files){[...files].filter(f=>f.type.startsWith('image/')).forEach(f=>{const url=URL.createObjectURL(f),img=new Image();img.onload=()=>{items.push({name:f.name,url,img,rot:0});render()};img.src=url;});}
+function render(){grid.innerHTML='';go.disabled=!items.length;go.textContent=items.length?'Download PDF ('+items.length+' page'+(items.length>1?'s':'')+')':'Download PDF';
+items.forEach((it,i)=>{const d=document.createElement('div');d.className='card';
+d.innerHTML='<img src="'+it.url+'" style="transform:rotate('+it.rot+'deg)"><div class="name">'+(i+1)+'. '+it.name+'</div>';
+const mk=(t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;d.appendChild(b)};
+mk('<-',()=>{if(i>0){[items[i-1],items[i]]=[items[i],items[i-1]];render()}});
+mk('->',()=>{if(i<items.length-1){[items[i+1],items[i]]=[items[i],items[i+1]];render()}});
+mk('Rotate',()=>{it.rot=(it.rot+90)%360;render()});
+mk('Remove',()=>{items.splice(i,1);render()});
+grid.appendChild(d);});}
+function jpegBytes(it,q){const swap=it.rot%180!==0,c=document.createElement('canvas');
+c.width=swap?it.img.naturalHeight:it.img.naturalWidth;c.height=swap?it.img.naturalWidth:it.img.naturalHeight;
+const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+x.translate(c.width/2,c.height/2);x.rotate(it.rot*Math.PI/180);x.drawImage(it.img,-it.img.naturalWidth/2,-it.img.naturalHeight/2);
+const bin=atob(c.toDataURL('image/jpeg',q).split(',')[1]),bytes=new Uint8Array(bin.length);
+for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);return{bytes,w:c.width,h:c.height};}
+go.onclick=()=>{
+const sizes={a4:[595.28,841.89],letter:[612,792],a5:[419.53,595.28]};
+const margin=+document.getElementById('margin').value*2.83465,q=+document.getElementById('quality').value;
+const pages=items.map(it=>{const j=jpegBytes(it,q);let pw,ph;
+if(document.getElementById('size').value==='original'){pw=j.w*0.75;ph=j.h*0.75;}
+else{[pw,ph]=sizes[document.getElementById('size').value];const o=document.getElementById('orient').value;
+if(o==='landscape'||(o==='auto'&&j.w>j.h))[pw,ph]=[ph,pw];}
+const aw=pw-2*margin,ah=ph-2*margin,s=document.getElementById('fit').value==='fill'?Math.max(aw/j.w,ah/j.h):Math.min(aw/j.w,ah/j.h);
+const dw=j.w*s,dh=j.h*s;return Object.assign({},j,{pw,ph,x:(pw-dw)/2,y:(ph-dh)/2,dw,dh});});
+const enc=new TextEncoder(),chunks=[],offsets=[];let len=0;
+const push=b=>{if(typeof b==='string')b=enc.encode(b);chunks.push(b);len+=b.length};
+push('%PDF-1.4\n');const n=pages.length,pageIds=pages.map((_,i)=>3+i*3);
+const obj=(id,body)=>{offsets[id]=len;push(id+' 0 obj\n');push(body);push('\nendobj\n')};
+obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+obj(2,'<< /Type /Pages /Kids ['+pageIds.map(id=>id+' 0 R').join(' ')+'] /Count '+n+' >>');
+pages.forEach((p,i)=>{const pid=pageIds[i];
+obj(pid,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+p.pw.toFixed(2)+' '+p.ph.toFixed(2)+'] /Resources << /XObject << /Im'+i+' '+(pid+1)+' 0 R >> >> /Contents '+(pid+2)+' 0 R >>');
+offsets[pid+1]=len;push((pid+1)+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+p.w+' /Height '+p.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+p.bytes.length+' >>\nstream\n');push(p.bytes);push('\nendstream\nendobj\n');
+const content='q '+p.dw.toFixed(2)+' 0 0 '+p.dh.toFixed(2)+' '+p.x.toFixed(2)+' '+p.y.toFixed(2)+' cm /Im'+i+' Do Q';
+obj(pid+2,'<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream');});
+const total=3+n*3,xref=len;push('xref\n0 '+total+'\n0000000000 65535 f \n');
+for(let i=1;i<total;i++)push(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
+push('trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'application/pdf'}));
+a.download=(document.getElementById('fname').value||'images')+'.pdf';a.click();};
+</script>
+</body>
+</html>
